@@ -14,7 +14,7 @@ import (
 
 // textHandler 输出单行日志：
 //
-//	[INFO] 2026/11/07 - 20:31:39 | 7bc69bc7850af4d0 | 开始投递 reminder=12 log=34 title=喝水
+//	[INFO] 2026-11-07 20:31:39 | 7bc69bc7850af4d0 | 开始投递 reminder=12 log=34 title=喝水
 //
 // request_id 单独成列；值含空白时才加引号；源码位置只在 Warn 及以上输出。
 type textHandler struct {
@@ -74,7 +74,7 @@ func (h *textHandler) Handle(_ context.Context, r slog.Record) error {
 	b.WriteByte('[')
 	b.WriteString(levelLabel(r.Level))
 	b.WriteString("] ")
-	b.WriteString(r.Time.Format("2006/01/02 - 15:04:05"))
+	b.WriteString(r.Time.Format("2006-01-02 15:04:05"))
 	b.WriteString(" | ")
 
 	// 先把字段收齐：request_id 要提到消息前面单独成一列

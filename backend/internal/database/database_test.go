@@ -155,6 +155,42 @@ func TestGormConfig_LogsFailedSQL(t *testing.T) {
 	}
 }
 
+// 普通 SQL 应以 DEBUG 级别输出，且不应带有 \n\t 等混乱格式。
+func TestGormConfig_LogsNormalSQLAsDebug(t *testing.T) {
+	logs := captureSlog(t)
+
+	cfg := gormConfig()
+	cfg.Logger = cfg.Logger.LogMode(gormlogger.Info)
+
+	path := filepath.Join(t.TempDir(), "debug_sql.db")
+	db, err := gorm.Open(sqlite.Open(path), cfg)
+	if err != nil {
+		t.Fatalf("打开数据库失败: %v", err)
+	}
+	sqlDB, _ := db.DB()
+	t.Cleanup(func() { _ = sqlDB.Close() })
+
+	if err := db.AutoMigrate(&models.Reminder{}); err != nil {
+		t.Fatalf("迁移失败: %v", err)
+	}
+
+	var count int64
+	if err := db.Model(&models.Reminder{}).Count(&count).Error; err != nil {
+		t.Fatalf("统计失败: %v", err)
+	}
+
+	out := logs.String()
+	if !strings.Contains(out, "level=DEBUG") {
+		t.Fatalf("普通 SQL 应以 DEBUG 级别打印，实际日志:\n%s", out)
+	}
+	if strings.Contains(out, "level=INFO") && strings.Contains(out, "SELECT") {
+		t.Fatalf("普通 SQL 不得以 INFO 级别打印:\n%s", out)
+	}
+	if strings.Contains(out, `\n`) || strings.Contains(out, `\t`) {
+		t.Fatalf("SQL 不应残留转义换行或制表符:\n%s", out)
+	}
+}
+
 // 「查不到记录」是正常业务分支，不应被记成 SQL 错误。
 func TestGormConfig_IgnoresRecordNotFound(t *testing.T) {
 	logs := captureSlog(t)

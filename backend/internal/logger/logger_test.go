@@ -77,7 +77,6 @@ func TestParseLevel(t *testing.T) {
 // 默认级别是 info：不配 LOG_LEVEL 时 Debug 日志不应输出。
 func TestInit_DefaultLevelIsInfo(t *testing.T) {
 	t.Setenv("LOG_LEVEL", "")
-	t.Setenv("LOG_FORMAT", "text")
 	resetOnCleanup(t)
 
 	out := captureStderr(t, func() {
@@ -107,22 +106,17 @@ func TestInit_DebugLevel(t *testing.T) {
 	}
 }
 
-// 文本与 JSON 日志都应输出到标准错误。
+// 日志应输出到标准错误。
 func TestInit_WritesToStderr(t *testing.T) {
-	for _, format := range []string{"text", "json"} {
-		t.Run(format, func(t *testing.T) {
-			t.Setenv("LOG_LEVEL", "info")
-			t.Setenv("LOG_FORMAT", format)
-			resetOnCleanup(t)
+	t.Setenv("LOG_LEVEL", "info")
+	resetOnCleanup(t)
 
-			out := captureStderr(t, func() {
-				Init()
-				slog.Info("控制台输出", "answer", 42)
-			})
-			if !strings.Contains(out, "控制台输出") || !strings.Contains(out, "42") {
-				t.Fatalf("标准错误内容不正确:\n%s", out)
-			}
-		})
+	out := captureStderr(t, func() {
+		Init()
+		slog.Info("控制台输出", "answer", 42)
+	})
+	if !strings.Contains(out, "控制台输出") || !strings.Contains(out, "42") {
+		t.Fatalf("标准错误内容不正确:\n%s", out)
 	}
 }
 
@@ -142,7 +136,7 @@ func TestTextHandler_Shape(t *testing.T) {
 	if !strings.HasPrefix(line, "[INFO] ") {
 		t.Fatalf("应以 [INFO] 开头: %q", line)
 	}
-	if !strings.Contains(line, " - ") || !strings.Contains(line, " | 开始投递") {
+	if !strings.Contains(line, " | 开始投递") {
 		t.Fatalf("时间格式或分隔符不对: %q", line)
 	}
 	if !strings.Contains(line, "reminder=12") {
@@ -251,7 +245,7 @@ func TestLevelLabel(t *testing.T) {
 	}
 }
 
-// 时间字段按 2006/01/02 - 15:04:05 渲染
+// 时间字段按 2006-01-02 15:04:05 渲染
 func TestTextHandler_TimeFormat(t *testing.T) {
 	buf := &bytes.Buffer{}
 	h := newTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelInfo})
@@ -259,7 +253,7 @@ func TestTextHandler_TimeFormat(t *testing.T) {
 	if err := h.Handle(context.Background(), r); err != nil {
 		t.Fatalf("Handle 失败: %v", err)
 	}
-	if !strings.Contains(buf.String(), "2026/11/07 - 20:31:39") {
+	if !strings.Contains(buf.String(), "2026-11-07 20:31:39") {
 		t.Fatalf("时间格式不对:\n%s", buf.String())
 	}
 }

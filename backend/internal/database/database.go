@@ -1,6 +1,8 @@
 package database
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -74,19 +76,85 @@ func Init(cfg *config.Config) error {
 
 // gormConfig 返回统一使用的 GORM 配置：
 //   - NowFunc 固定 UTC，与 models.Time 的归一化保持一致
-//   - Logger 接到 slog：失败 SQL → Error，慢查询（> 500ms）→ Warn，其余仅 debug
+//   - Logger 接到 slog：失败 SQL → Error，慢查询（> 500ms）→ Warn，普通 SQL 仅在 Debug 时以 Debug 输出
 //   - RecordNotFound 不计错误：「查不到」是正常业务分支
 //
 // logger.Init 必须先于 database.Init 调用。
 func gormConfig() *gorm.Config {
 	return &gorm.Config{
 		NowFunc: func() time.Time { return time.Now().UTC() },
-		Logger: gormlogger.NewSlogLogger(slog.Default(), gormlogger.Config{
-			SlowThreshold:             500 * time.Millisecond,
-			LogLevel:                  gormLogLevel(logger.Level()),
-			IgnoreRecordNotFoundError: true,
-			Colorful:                  false,
-		}),
+		Logger:  newGormLogger(logger.Level()),
+	}
+}
+
+// gormLogger 将 GORM 的 SQL 执行对齐到 slog：
+//   - 普通 SQL 严格走 slog.LevelDebug，不污染 INFO；
+//   - 慢查询（> slowThreshold）走 slog.LevelWarn；
+//   - 失败 SQL 走 slog.LevelError；
+//   - 自动压缩多余换行与制表符为紧凑单行。
+type gormLogger struct {
+	slowThreshold             time.Duration
+	level                     gormlogger.LogLevel
+	ignoreRecordNotFoundError bool
+}
+
+func newGormLogger(level slog.Level) gormlogger.Interface {
+	return &gormLogger{
+		slowThreshold:             500 * time.Millisecond,
+		level:                     gormLogLevel(level),
+		ignoreRecordNotFoundError: true,
+	}
+}
+
+func (l *gormLogger) LogMode(level gormlogger.LogLevel) gormlogger.Interface {
+	newLogger := *l
+	newLogger.level = level
+	return &newLogger
+}
+
+func (l *gormLogger) Info(ctx context.Context, msg string, data ...any) {
+	if l.level >= gormlogger.Info {
+		slog.Default().InfoContext(ctx, fmt.Sprintf(msg, data...))
+	}
+}
+
+func (l *gormLogger) Warn(ctx context.Context, msg string, data ...any) {
+	if l.level >= gormlogger.Warn {
+		slog.Default().WarnContext(ctx, fmt.Sprintf(msg, data...))
+	}
+}
+
+func (l *gormLogger) Error(ctx context.Context, msg string, data ...any) {
+	if l.level >= gormlogger.Error {
+		slog.Default().ErrorContext(ctx, fmt.Sprintf(msg, data...))
+	}
+}
+
+func (l *gormLogger) Trace(ctx context.Context, begin time.Time, fc func() (sql string, rowsAffected int64), err error) {
+	if l.level <= gormlogger.Silent {
+		return
+	}
+
+	elapsed := time.Since(begin)
+	sql, rows := fc()
+	cleanSQL := strings.Join(strings.Fields(sql), " ")
+
+	attrs := []slog.Attr{
+		slog.Duration("elapsed", elapsed.Round(time.Microsecond)),
+		slog.Int64("rows", rows),
+		slog.String("sql", cleanSQL),
+	}
+
+	switch {
+	case err != nil && (!l.ignoreRecordNotFoundError || !errors.Is(err, gorm.ErrRecordNotFound)):
+		attrs = append(attrs, slog.String("error", err.Error()))
+		slog.Default().LogAttrs(ctx, slog.LevelError, "SQL failed", attrs...)
+
+	case l.slowThreshold != 0 && elapsed > l.slowThreshold:
+		slog.Default().LogAttrs(ctx, slog.LevelWarn, "SQL slow", attrs...)
+
+	case l.level >= gormlogger.Info:
+		slog.Default().LogAttrs(ctx, slog.LevelDebug, "SQL executed", attrs...)
 	}
 }
 

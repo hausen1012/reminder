@@ -23,36 +23,14 @@ func Level() slog.Level {
 
 // Init 配置全局 slog logger，所有日志仅输出到标准错误。
 func Init() {
-	// 统一时间格式与源码位置：JSON 走 ReplaceAttr，text 由 textHandler 自行排版
-	replace := func(_ []string, a slog.Attr) slog.Attr {
-		switch a.Key {
-		case slog.TimeKey:
-			return slog.String("time", a.Value.Time().Format("2006-01-02 15:04:05"))
-		case slog.SourceKey:
-			if src, ok := a.Value.Any().(*slog.Source); ok && src != nil {
-				return slog.String("src", shortenSource(src.File, src.Line))
-			}
-		}
-		return a
-	}
 	level := parseLevel(os.Getenv("LOG_LEVEL"))
 	activeLevel.Store(int32(level))
 	opts := &slog.HandlerOptions{
 		Level:     level,
 		AddSource: true,
-		// ReplaceAttr 只对 JSONHandler 生效，textHandler 自行排版
-		ReplaceAttr: replace,
 	}
 
-	// 默认文本格式，LOG_FORMAT=json 时切换 JSONHandler
-	var h slog.Handler
-	switch strings.ToLower(strings.TrimSpace(os.Getenv("LOG_FORMAT"))) {
-	case "json":
-		h = slog.NewJSONHandler(os.Stderr, opts)
-	default:
-		h = newTextHandler(os.Stderr, opts)
-	}
-
+	h := newTextHandler(os.Stderr, opts)
 	slog.SetDefault(slog.New(h))
 }
 

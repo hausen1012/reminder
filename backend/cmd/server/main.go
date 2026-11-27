@@ -27,7 +27,6 @@ func main() {
 	slog.Info("启动配置",
 		"port", cfg.Port,
 		"db_path", cfg.DBPath,
-		"log_format", getEnv("LOG_FORMAT", "text"),
 		"log_level", getEnv("LOG_LEVEL", "info"),
 		"log_auto_purge_days", cfg.LogAutoPurgeDays,
 	)

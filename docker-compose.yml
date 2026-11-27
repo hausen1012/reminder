@@ -16,5 +16,4 @@ services:
       # 留空时使用内置 fallback（等同于不加密），生产环境务必配置
       - ENCRYPTION_KEY=${ENCRYPTION_KEY:-}
       - LOG_AUTO_PURGE_DAYS=${LOG_AUTO_PURGE_DAYS:-0}
-      - LOG_FORMAT=${LOG_FORMAT:-text}
       - LOG_LEVEL=${LOG_LEVEL:-info}
